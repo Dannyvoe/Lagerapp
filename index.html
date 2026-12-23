@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><title>Lager</title>
+<meta name="claude:search" content="Lagerverwaltung für Getränke und Verbrauchsmaterial. Fahrer buchen Entnahmen und Rückgaben für ihr Fahrzeug, im Admin-Bereich werden Wareneingänge, Artikel und Statistiken verwaltet. Zeigt Bestand nach Kategorien, Verlauf und Statistik je Fahrzeug mit Excel- und PDF-Export. Heller und dunkler Modus, für das Handy gebaut. Auch Lager-App oder Bestandsverwaltung.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mu:#6a7280;--bd:#e1e4e8;--ac:#1f6feb;--ok:#1a7f37;--bad:#cf222e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -9,8 +10,8 @@
 body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,Segoe UI,sans-serif}
 main{max-width:720px;margin:0 auto;padding:14px}
 h1{font-size:20px;margin:4px 0 12px}
-nav{display:flex;gap:6px;margin-bottom:14px}
-nav button{flex:1;min-width:0;padding:10px 2px;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;font:inherit;font-size:12px}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+nav button{flex:1 1 calc(25% - 6px);min-width:0;padding:10px 2px;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;font:inherit;font-size:13px}
 nav button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
 label{display:block;font-size:13px;color:var(--mu);margin:10px 0 4px}
@@ -49,7 +50,7 @@ const FIREBASE_CONFIG={
 <script>
 const BUSSE=Array.from({length:8},(_,i)=>"Bus "+(i+1));
 const KENN=["RC280","RC290","RC270","RC240","RC889","RC250","Büro","Fremdveranstalter"],PW="Alex1";
-const TABS=[["stock","Bestand"],["out","Entnahme"],["ret","Rückgabe"],["in","Eingang"],["log","Verlauf"],["stat","Statistik"]];
+const TABS=[["stock","Bestand"],["out","Entnahme"],["ret","Rückgabe"],["in","Eingang"],["log","Verlauf"],["stat","Statistik"],["art","Artikel"]];
 let tab="stock",statP="all",statB="",logOK=false,inOK=false,inWho="",outBus="",outWho="",moves=[],store=null,mins={},msg="";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -59,7 +60,11 @@ const fmt=t=>new Date(t).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",h
 function localStore(){
   let a=[];try{a=JSON.parse(localStorage.getItem("lager")||"[]")}catch(e){}
   moves=a;
-  return{add:async m=>{m.id=Date.now()+""+Math.random();moves.unshift(m);try{localStorage.setItem("lager",JSON.stringify(moves))}catch(e){}render()},
+  try{const o=JSON.parse(localStorage.getItem("lager_arts")||"{}");ARTS={};Object.values(o).forEach(x=>{artFix(x);ARTS[x.name]=x})}catch(e){}
+  const saveA=()=>{try{localStorage.setItem("lager_arts",JSON.stringify(ARTS))}catch(e){}};
+  return{artSet:async x=>{ARTS[x.name]=artFix({...x});saveA();render()},
+  artDel:async n=>{delete ARTS[n];saveA();render()},
+  add:async m=>{m.id=Date.now()+""+Math.random();moves.unshift(m);try{localStorage.setItem("lager",JSON.stringify(moves))}catch(e){}render()},
   clr:async id=>{moves.forEach(x=>{if(x.id===id)x.statCleared=true});try{localStorage.setItem("lager",JSON.stringify(moves))}catch(e){}render()},
   arch:async id=>{moves.forEach(x=>{if(x.id===id)x.archived=true});try{localStorage.setItem("lager",JSON.stringify(moves))}catch(e){}render()},
   del:async id=>{moves=moves.filter(x=>x.id!==id);try{localStorage.setItem("lager",JSON.stringify(moves))}catch(e){}render()}};
@@ -70,9 +75,10 @@ async function init(){
   try{if(FIREBASE_CONFIG.apiKey&&!FIREBASE_CONFIG.apiKey.startsWith("HIER")){firebase.initializeApp(FIREBASE_CONFIG);db=firebase.firestore()}}catch(e){console.error(e)}
   if(db){
     const c=db.collection("moves");
-    store={add:m=>c.add(m),del:async id=>{try{await c.doc(id).delete()}catch(e){await c.doc(id).update({deleted:true})}},arch:id=>c.doc(id).update({archived:true}),clr:id=>c.doc(id).update({statCleared:true})};
+    store={artSet:x=>db.collection("articles").doc(artId(x.name)).set({name:x.name,cat:x.cat,pack:x.pack,unitS:x.unitS,per:x.per}),artDel:async n=>{const d=db.collection("articles").doc(artId(n));try{await d.delete()}catch(e){await d.update({deleted:true})}},add:m=>c.add(m),del:async id=>{try{await c.doc(id).delete()}catch(e){await c.doc(id).update({deleted:true})}},arch:id=>c.doc(id).update({archived:true}),clr:id=>c.doc(id).update({statCleared:true})};
     c.orderBy("ts","desc").onSnapshot(s=>{moves=s.docs.map(d=>({id:d.id,...d.data()})).filter(m=>!m.deleted);render()},()=>{});
     db.collection("mins").onSnapshot(s=>{mins={};s.docs.forEach(d=>mins[d.id]=d.data().min);render()},()=>{});
+    db.collection("articles").onSnapshot(s=>{ARTS={};s.docs.forEach(d=>{const x=d.data();if(x&&x.name&&!x.deleted)ARTS[x.name]=artFix(x)});render()},()=>{});
     window._db=db;
   }else{
     store=localStore();
@@ -81,18 +87,26 @@ async function init(){
   }
 }
 const CATS=["Getränke Alkoholfrei","Getränke Alkohol","Schnaps","Heißgetränke","Essen","Sonstiges"];
+const PACKS=["Päckchen","Flasche","Kasten","Karton","Rolle","Paket"],UNITS=["Stück","Flasche","Päckchen","Rolle","Paket","Karton","Kasten"];
+const PL={"Päckchen":"Päckchen","Flasche":"Flaschen","Kasten":"Kästen","Karton":"Kartons","Rolle":"Rollen","Paket":"Pakete","Stück":"Stück"};
+let ARTS={};
+const artId=n=>n.replace(/[\/.#$\[\]]/g,"_");
+function artFix(x){x.unit=PL[x.unitS]||x.unitS;x.per=+x.per||1;return x}
 const PRESETS={"Getränke Alkohol":["Bier Radeberger 0,33","Bier Sternquell 0,33","Bier Köstritzer Schw. 0,33","Bier Kulmbacher 0,33","Radler Löschzwerg 0,33","Sekt Medium","Sekt Rosé","Aperol Spritz"],"Getränke Alkoholfrei":["Wasser Still","Wasser Medium","Wasser Spritzig","Apfelschorle","Zitronenlimonade","Tonic","Coca Cola"],"Sonstiges":["Kaffeesahne","Zucker","Senf","Sprühsahne","Löffel","Servietten","Pappteller"]};
 const KINDS={own:["Eigenbedarf","🍽️"],spoil:["Verfall","🗑️"],brk:["Bruch/Defekt","💥"]};
 const UNIT_ONLY={"Kaffeesahne":"Karton","Zucker":"Karton","Senf":"Karton"};
 function itemVal(){const v=$("#item").value;return v==="__new"?($("#newitem").value||"").trim():v.trim()}
-function itemOpts(c){if(!c)return'<option value="">– erst Kategorie wählen –</option>';const l=[...new Set([...(PRESETS[c]||[]),...Object.keys(stock()).filter(i=>!i.endsWith(RETSUF)&&catOf(i)===c)])].sort((a,b)=>a.localeCompare(b,"de"));return'<option value="">– Artikel wählen –</option>'+l.map(i=>`<option>${esc(i)}</option>`).join("")+'<option value="__new">+ Neuer Artikel …</option>'}
+function itemOpts(c){if(!c)return'<option value="">– erst Kategorie wählen –</option>';const l=[...new Set([...(PRESETS[c]||[]),...Object.values(ARTS).filter(a=>a.cat===c).map(a=>a.name),...Object.keys(stock()).filter(i=>!i.endsWith(RETSUF)&&catOf(i)===c)])].sort((a,b)=>a.localeCompare(b,"de"));return'<option value="">– Artikel wählen –</option>'+l.map(i=>`<option>${esc(i)}</option>`).join("")+'<option value="__new">+ Neuer Artikel …</option>'}
 function catSel(){return`<label>Kategorie</label><select id="cat"><option value="">– Kategorie wählen –</option>${CATS.map(c=>`<option>${c}</option>`).join("")}</select>`}
-function presetCat(i){return CATS.find(c=>(PRESETS[c]||[]).includes(i))||""}
+function presetCat(i){return ARTS[i]?ARTS[i].cat:(CATS.find(c=>(PRESETS[c]||[]).includes(i))||"")}
 const RETSUF=" (nahe am Verfallsdatum)";function baseName(i){return i.endsWith(RETSUF)?i.slice(0,-RETSUF.length):i}function sk(m){return m.type==="ret"&&m.exp?m.item+RETSUF:m.item}
 function catOf(i){const m=moves.find(x=>x.item===baseName(i)&&x.cat);return m?m.cat:""}
 function expFlag(k){return k.endsWith(RETSUF)}
-function unitOf(item){const m=moves.find(x=>x.item===baseName(item)&&x.unit);return m?m.unit:"Flaschen"}
-function fmtQty(k,n){const u=unitOf(k);if(u!=="Flaschen"||n<20)return n+" "+u;const c=Math.floor(n/20),r=n%20;return c+(c>1?" Kästen":" Kasten")+(r?" + "+r+" Fl.":"")+' <span class="mu">('+n+" Flaschen)</span>"}
+function unitOf(item){const a=ARTS[baseName(item)];if(a)return a.unit;const m=moves.find(x=>x.item===baseName(item)&&x.unit);return m?m.unit:"Flaschen"}
+function fmtQty(k,n){
+  const a=ARTS[baseName(k)];
+  if(a){if(a.pack!==a.unitS&&a.per>1&&n>=a.per){const c=Math.floor(n/a.per),r=n%a.per;return c+" "+(c>1?PL[a.pack]:a.pack)+(r?" + "+r+" "+a.unit:"")+' <span class="mu">('+n+" "+a.unit+")</span>"}return n+" "+a.unit}
+  const u=unitOf(k);if(u!=="Flaschen"||n<20)return n+" "+u;const c=Math.floor(n/20),r=n%20;return c+(c>1?" Kästen":" Kasten")+(r?" + "+r+" Fl.":"")+' <span class="mu">('+n+" Flaschen)</span>"}
 function groupedOpts(names,label){
   const G={};names.forEach(n=>{const c=catOf(n)||presetCat(baseName(n))||"";(G[c]||(G[c]=[])).push(n)});
   const rank=c=>c===""?99:(CATS.indexOf(c)<0?98:CATS.indexOf(c));
@@ -106,10 +120,10 @@ function stock(){
   return s;
 }
 function render(){
-  $("#nav").innerHTML=TABS.filter(t=>logOK||(t[0]!=="log"&&t[0]!=="stat")).map(([k,l])=>`<button class="${k===tab?"on":""}" data-t="${k}">${l}</button>`).join("");
+  $("#nav").innerHTML=TABS.filter(t=>logOK||(t[0]!=="log"&&t[0]!=="stat"&&t[0]!=="art")).map(([k,l])=>`<button class="${k===tab?"on":""}" data-t="${k}">${l}</button>`).join("");
   document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>{if(tab!==b.dataset.t){inOK=false;inWho="";outBus="";outWho=""}tab=b.dataset.t;msg="";render()});
   const f=document.activeElement;if(f&&(f.tagName==="INPUT"||f.tagName==="SELECT")&&$("#view").contains(f))return;
-  $("#view").innerHTML=({stock:()=>vStock()+(Object.keys(stock()).length?'<button class="btn" id="korr" style="background:var(--mu)">Bestandskorrektur</button>':''),out:()=>vForm("out"),ret:()=>vForm("ret"),in:()=>vForm("in"),log:vLog,stat:vStat})[tab]();
+  $("#view").innerHTML=({stock:()=>vStock()+(Object.keys(stock()).length?'<button class="btn" id="korr" style="background:var(--mu)">Bestandskorrektur</button>':''),out:()=>vForm("out"),ret:()=>vForm("ret"),in:()=>vForm("in"),log:vLog,stat:vStat,art:vArt})[tab]();
   bind();
 }
 function vStock(){
@@ -125,13 +139,38 @@ function vForm(type){
   return`<div class="card"><b>${type==="ret"?"Rückgabe erfassen":isOut?"Entnahme erfassen":"Wareneingang erfassen"}</b>
   ${isOut?`<div class="two"><div><label>Kennzeichen *</label><select id="bus"><option value="">– Kennzeichen wählen –</option>${[...KENN].sort().map(k=>`<option ${k===outBus?"selected":""}>${k}</option>`).join("")}</select></div><div><label>Fahrer (Name) *</label><input id="who" placeholder="Name" value="${esc(outWho)}"></div></div>`
   :`<div class="mu" style="margin-top:6px">🔓 Entsperrt – mehrere Artikel nacheinander möglich</div>`}
-  ${type==="ret"?`<label>Art der Buchung</label><select id="rkind"><option value="stock" selected>Zurück ins Lager</option><option value="spoil">🗑️ Verfall</option><option value="brk">💥 Bruch/Defekt</option></select><div class="mu" id="khint"></div>`:""}${isOut?"":catSel()}${type==="out"?`<label style="display:flex;align-items:center;gap:10px;color:var(--tx);font-size:15px;margin-top:14px"><input type="checkbox" id="useexp" style="width:22px;height:22px;margin:0;padding:0">Nahe am Verfallsdatum (aus Rückgabe)</label>`:""}<label>Artikel</label>${isOut?`<select id="item"><option value="">– Artikel wählen –</option>${groupedOpts(type==="ret"?[...new Set([...items.map(baseName),...Object.values(PRESETS).flat()])]:items.filter(i=>s[i]>0&&!i.endsWith(RETSUF)),n=>type==="ret"?n:n+" ("+(s[n]||0)+" "+unitOf(n)+" auf Lager)")}</select>`:`<select id="item">${itemOpts("")}</select><input id="newitem" placeholder="Name des neuen Artikels" autocomplete="off" style="display:none;margin-top:8px">`}
+  ${type==="ret"?`<label>Art der Buchung</label><select id="rkind"><option value="stock" selected>Zurück ins Lager</option><option value="spoil">🗑️ Verfall</option><option value="brk">💥 Bruch/Defekt</option></select><div class="mu" id="khint"></div>`:""}${isOut?"":catSel()}${type==="out"?`<label style="display:flex;align-items:center;gap:10px;color:var(--tx);font-size:15px;margin-top:14px"><input type="checkbox" id="useexp" style="width:22px;height:22px;margin:0;padding:0">Nahe am Verfallsdatum (aus Rückgabe)</label>`:""}<label>Artikel</label>${isOut?`<select id="item"><option value="">– Artikel wählen –</option>${groupedOpts(type==="ret"?[...new Set([...items.map(baseName),...Object.values(PRESETS).flat(),...Object.keys(ARTS)])]:items.filter(i=>s[i]>0&&!i.endsWith(RETSUF)),n=>type==="ret"?n:n+" ("+(s[n]||0)+" "+unitOf(n)+" auf Lager)")}</select>`:`<select id="item">${itemOpts("")}</select><input id="newitem" placeholder="Name des neuen Artikels" autocomplete="off" style="display:none;margin-top:8px">`}
   
   <div id="avail" class="mu"></div>
   ${isOut?"":`<label>Eingetragen von (Name) *</label><input id="who" placeholder="Name" value="${esc(inWho)}">`}<div class="two"><div><label>Menge</label><input id="qty" type="number" inputmode="numeric" min="1" placeholder="Anzahl"></div><div><label>Einheit</label><select id="unit">${unitOpts(isOut?"Flaschen":null)}</select></div></div>
   ${type==="ret"?`<label id="expwrap" style="display:flex;align-items:center;gap:10px;color:var(--tx);font-size:15px;margin-top:14px"><input type="checkbox" id="exp" style="width:22px;height:22px;margin:0;padding:0">Nahe am Verfallsdatum (wird separat geführt)</label><div id="notewrap" style="display:none"><label>Bemerkung (optional)</label><input id="note" placeholder="z. B. MHD 20.10., Kasten beschädigt" autocomplete="off"></div>`:""}
   <button class="btn ${type}" id="go">${type==="ret"?"Rückgabe buchen":isOut?"Entnahme buchen":"Eingang buchen"}</button>
   <div class="msg" id="msg">${esc(msg)}</div></div>`;
+}
+function vArt(){
+  if(!logOK)return lockCard("Artikelverwaltung");
+  const op=a=>a.map(x=>`<option>${x}</option>`).join("");
+  let o=`<div class="card"><b>Neuen Artikel anlegen</b>
+  <label>Artikelname *</label><input id="aname" placeholder="z. B. Orangensaft 1 l" autocomplete="off">
+  <label>Kategorie *</label><select id="acat"><option value="">– Kategorie wählen –</option>${op(CATS)}</select>
+  <div class="two"><div><label>Verpackung *</label><select id="apack"><option value="">– wählen –</option>${op(PACKS)}</select></div><div><label>Einheit bei Entnahme *</label><select id="aunit"><option value="">– wählen –</option>${op(UNITS)}</select></div></div>
+  <div id="aperwrap" style="display:none"><label id="aperlbl">Inhalt je Verpackung *</label><input id="aper" type="number" inputmode="numeric" min="2" placeholder="z. B. 20"></div>
+  <div class="mu" id="asum" style="margin-top:6px"></div>
+  <button class="btn in" id="asave">Artikel speichern</button><div class="msg" id="amsg">${esc(msg)}</div></div>`;
+  const L=Object.values(ARTS);
+  if(!L.length)return o+'<div class="card mu">Noch keine eigenen Artikel angelegt. Die Standardartikel (z. B. Bier, Wasser, Sekt) sind bereits hinterlegt.</div>';
+  let last=null;
+  o+='<div class="card"><b>Angelegte Artikel</b>'+L.sort((a,b)=>{const ia=CATS.indexOf(a.cat),ib=CATS.indexOf(b.cat);return(ia<0?99:ia)-(ib<0?99:ib)||a.name.localeCompare(b.name,"de")}).map(a=>{
+    const h=a.cat!==last?(last=a.cat,'<div class="mu" style="font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding-top:10px">'+esc(a.cat)+'</div>'):"";
+    const t=a.pack===a.unitS?esc(a.pack):esc(a.pack)+" à "+a.per+" "+esc(a.unit);
+    return h+`<div class="row"><div><b>${esc(a.name)}</b><div class="mu">${t} · Entnahme in ${esc(a.unit)}</div></div><a href="#" data-adel="${esc(a.name)}" title="Artikel löschen" style="color:var(--bad);font-size:22px;text-decoration:none;padding:4px">✕</a></div>`}).join("")+'</div>';
+  return o;
+}
+function unitHtml(item,t){
+  const a=ARTS[baseName(item)];
+  if(a){const o=[[1,a.unit,a.unit]];if(a.pack!==a.unitS&&a.per>1)o.push([a.per,a.pack+" ("+a.per+" "+a.unit+")",a.unit]);return o.map(u=>`<option value="${u[0]}" data-b="${esc(u[2])}">${esc(u[1])}</option>`).join("")}
+  const s=stock(),u=unitOf(item);
+  return t==="in"?unitOpts(UNIT_ONLY[item]||null):unitOpts(UNIT_ONLY[item]||(item in s?u:"Flaschen"));
 }
 function lockCard(t){return'<div class="card"><b>🔒 '+t+' gesperrt</b><div class="mu" style="margin-top:6px">Wird sichtbar, sobald im Reiter „Eingang“ das Passwort eingegeben wurde.</div><button class="btn" id="gotoin">Zum Eingang</button></div>'}
 const STATP=[["all","Gesamter Zeitraum"],["today","Heute"],["7","Letzte 7 Tage"],["30","Letzte 30 Tage"],["month","Dieser Monat"]];
@@ -258,7 +297,7 @@ function vLog(){
   if(!logOK)return'<div class="card"><b>🔒 Verlauf gesperrt</b><div class="mu" style="margin-top:6px">Der Verlauf wird sichtbar, sobald im Reiter „Eingang“ das Passwort eingegeben wurde.</div><button class="btn" id="gotoin">Zum Eingang</button></div>';
   const L=moves.filter(m=>m.type!=="base"&&!m.archived);
   if(!L.length)return'<div class="card mu">Noch keine Buchungen.</div>';
-  return'<div class="card tw">'+L.slice(0,200).map(m=>`<div class="row"><div><b class="${KINDS[m.kind]?"":m.type==="out"||m.qty<0?"out-t":"in-t"}" ${KINDS[m.kind]?'style="color:#d97706"':""}>${KINDS[m.kind]?"":m.type==="out"?"−":m.qty<0?"":"+"}${m.qty}</b> ${esc(m.unit||"Flaschen")} ${esc(m.item)}${m.exp?' <span class="low">⏰ nahe am Verfallsdatum</span>':""}${KINDS[m.kind]?' <span style="color:#d97706;font-weight:600">'+KINDS[m.kind][1]+" "+KINDS[m.kind][0]+"</span>":""}${m.kisten?" ("+m.kisten+(m.kisten>1?" Kästen":" Kasten")+")":""}<div class="mu">${m.type==="out"?esc(m.bus)+" · ":m.type==="ret"?(KINDS[m.kind]?"":"Rückgabe ")+esc(m.bus)+" · ":m.type==="korr"?"Bestandskorrektur · ":"Eingang · "}${esc(m.who||"–")} · ${fmt(m.ts)}${m.note?" · „"+esc(m.note)+"“":""}</div></div><a href="#" data-del="${m.id}" class="mu" title="Löschen">✕</a></div>`).join("")+'</div><button class="btn out" id="reset">Verlauf zurücksetzen</button>';
+  return'<div class="card tw">'+L.slice(0,200).map(m=>`<div class="row"><div><b class="${KINDS[m.kind]?"":m.type==="out"||m.qty<0?"out-t":"in-t"}" ${KINDS[m.kind]?'style="color:#d97706"':""}>${KINDS[m.kind]?"":m.type==="out"?"−":m.qty<0?"":"+"}${m.qty}</b> ${esc(m.unit||"Flaschen")} ${esc(m.item)}${m.exp?' <span class="low">⏰ nahe am Verfallsdatum</span>':""}${KINDS[m.kind]?' <span style="color:#d97706;font-weight:600">'+KINDS[m.kind][1]+" "+KINDS[m.kind][0]+"</span>":""}${m.kisten?" ("+m.kisten+(m.kisten>1?" Kästen":" Kasten")+")":""}${m.pk?" ("+m.pk+" "+(m.pk>1?PL[m.pl]||m.pl:m.pl)+")":""}<div class="mu">${m.type==="out"?esc(m.bus)+" · ":m.type==="ret"?(KINDS[m.kind]?"":"Rückgabe ")+esc(m.bus)+" · ":m.type==="korr"?"Bestandskorrektur · ":"Eingang · "}${esc(m.who||"–")} · ${fmt(m.ts)}${m.note?" · „"+esc(m.note)+"“":""}</div></div><a href="#" data-del="${m.id}" class="mu" title="Löschen">✕</a></div>`).join("")+'</div><button class="btn out" id="reset">Verlauf zurücksetzen</button>';
 }
 function openKorr(){
   const o=document.createElement("div");
@@ -295,6 +334,33 @@ function bind(){
   const gi=$("#gotoin");if(gi)gi.onclick=()=>{tab="in";msg="";render()};
   const sp=$("#statP");if(sp)sp.onchange=()=>{statP=sp.value;document.activeElement.blur();render()};
   const sb=$("#statB");if(sb)sb.onchange=()=>{statB=sb.value;document.activeElement.blur();render()};
+  const an=$("#asave");
+  if(an){
+    const upd=()=>{const p=$("#apack").value,u=$("#aunit").value,need=p&&u&&p!==u;$("#aperwrap").style.display=need?"block":"none";
+      $("#aperlbl").textContent="Inhalt je "+(p||"Verpackung")+" (Anzahl "+(u?PL[u]:"Einheiten")+") *";
+      $("#asum").textContent=p&&u?"Bestand wird in "+PL[u]+" geführt"+(need?"; Eingang und Entnahme auch in "+PL[p]+" möglich (1 "+p+" = "+($("#aper").value||"?")+" "+PL[u]+")":"")+".":""};
+    $("#apack").onchange=upd;$("#aunit").onchange=upd;$("#aper").oninput=upd;
+    an.onclick=async()=>{
+      const name=$("#aname").value.trim(),cat=$("#acat").value,pack=$("#apack").value,unitS=$("#aunit").value,per=parseInt($("#aper").value,10);
+      const err=t=>{$("#amsg").style.color="var(--bad)";$("#amsg").textContent=t};
+      if(!name)return err("Bitte Artikelnamen eingeben.");
+      if(name.length>60||name.endsWith(RETSUF)||name==="__new")return err("Ungültiger Artikelname.");
+      if(!cat||!pack||!unitS)return err("Bitte Kategorie, Verpackung und Einheit wählen.");
+      const need=pack!==unitS;
+      if(need&&!(per>=2))return err("Bitte den Inhalt je "+pack+" angeben (mindestens 2).");
+      const ex=moves.find(x=>x.item===name&&x.unit);
+      if(ex&&ex.unit!==PL[unitS])return err("Dieser Artikel hat schon Buchungen in "+ex.unit+". Die Einheit kann nicht geändert werden.");
+      const c0=catOf(name);
+      if(c0&&c0!==cat)return err("Dieser Artikel gehört schon zur Kategorie „"+c0+"“.");
+      an.disabled=true;
+      try{await store.artSet({name,cat,pack,unitS,per:need?per:1})}
+      catch(e){an.disabled=false;return err("Speichern fehlgeschlagen (fehlende Berechtigung?).")}
+      msg="✓ Artikel gespeichert: "+name;document.activeElement.blur();render();
+    };
+  }
+  document.querySelectorAll("[data-adel]").forEach(a=>a.onclick=async e=>{e.preventDefault();
+    if(a.dataset.armed!=="1"){a.dataset.armed="1";a.textContent="Löschen?";a.style.fontSize="13px";setTimeout(()=>{a.dataset.armed="";a.textContent="✕";a.style.fontSize="22px"},4000);return}
+    try{await store.artDel(a.dataset.adel)}catch(x){a.textContent="Fehler"}});
   const sr=$("#statreset");
   if(sr)sr.onclick=()=>{
     const o=document.createElement("div");
@@ -313,13 +379,13 @@ function bind(){
   const ul=$("#unlock");if(ul){const t=()=>{if($("#pw").value.trim()===PW){inOK=true;logOK=true;msg="";document.activeElement.blur();render()}else{$("#msg").textContent="Falsches Passwort."}};ul.onclick=t;$("#pw").onkeydown=e=>{if(e.key==="Enter")t()}}
   
   const it=$("#item");
-  if(it)it.oninput=it.onchange=()=>{const s=stock(),u=unitOf(it.value);$("#avail").textContent=tab==="ret"?"":it.value in s?"Aktuell im Lager: "+s[it.value]+" "+u:"";if(tab!=="in")$("#unit").innerHTML=unitOpts(UNIT_ONLY[it.value]||(it.value in s?u:"Flaschen"));if(tab==="in"){$("#unit").innerHTML=unitOpts(UNIT_ONLY[it.value]||null);const c=catOf(it.value)||presetCat(it.value);if(c)$("#cat").value=c}};
+  if(it)it.oninput=it.onchange=()=>{const s=stock(),u=unitOf(it.value);$("#avail").textContent=tab==="ret"?"":it.value in s?"Aktuell im Lager: "+s[it.value]+" "+u:"";$("#unit").innerHTML=unitHtml(it.value,tab);if(tab==="in"&&ARTS[it.value]&&$("#unit").options.length>1)$("#unit").selectedIndex=1;if(tab==="in"){const c=catOf(it.value)||presetCat(it.value);if(c)$("#cat").value=c}};
   const rk=$("#rkind");
   if(rk)rk.onchange=()=>{const K=KINDS[rk.value],sh=rk.value==="spoil"||rk.value==="brk";$("#notewrap").style.display=sh?"block":"none";if(!sh)$("#note").value="";$("#expwrap").style.display=K?"none":"flex";if(K)$("#exp").checked=false;$("#go").textContent=K?K[0]+" buchen":"Rückgabe buchen";$("#khint").textContent=K?"Ändert den Lagerbestand nicht – wird nur im Verlauf und in der Statistik gekennzeichnet.":""};
   const go=$("#go");
   const ct=$("#cat");
   if(ct&&it){ct.onchange=()=>{it.innerHTML=itemOpts(ct.value);$("#unit").innerHTML=unitOpts(null);$("#newitem").style.display="none";$("#avail").textContent=""};
-    const prev=it.onchange;it.onchange=()=>{prev();const nw=$("#newitem");nw.style.display=it.value==="__new"?"block":"none";if(it.value==="__new")nw.focus();const st=stock();if(it.value in st){const ix=[...$("#unit").options].findIndex(x=>x.dataset.b===unitOf(it.value));if(ix>=0)$("#unit").selectedIndex=ix}}}
+    const prev=it.onchange;it.onchange=()=>{prev();const nw=$("#newitem");nw.style.display=it.value==="__new"?"block":"none";if(it.value==="__new")nw.focus();const st=stock();if(it.value in st&&!ARTS[it.value]){const ix=[...$("#unit").options].findIndex(x=>x.dataset.b===unitOf(it.value));if(ix>=0)$("#unit").selectedIndex=ix}}}
   const rs=$("#reset");
   if(rs)rs.onclick=()=>{
     const o=document.createElement("div");
@@ -343,7 +409,7 @@ function bind(){
     if(type!=="in"&&!KENN.includes($("#bus").value.trim()))return err("Ungültiges Kennzeichen.");
     if(type==="in"&&!who)return err("Bitte Namen eintragen.");
     if(!item||!(qty>0))return err("Bitte Artikel und Menge angeben.");
-    if(UNIT_ONLY[item]&&base!==UNIT_ONLY[item])return err("Dieser Artikel wird nur in "+UNIT_ONLY[item]+" geführt.");
+    if(UNIT_ONLY[item]&&!ARTS[item]&&base!==UNIT_ONLY[item])return err("Dieser Artikel wird nur in "+UNIT_ONLY[item]+" geführt.");
     if(item in s&&unitOf(item)!==base)return err("Dieser Artikel wird in "+unitOf(item)+" geführt.");
     if(type==="in"&&!cat)return err("Bitte Kategorie wählen.");
     if(type==="in"&&catOf(item)&&catOf(item)!==cat)return err("Dieser Artikel gehört zur Kategorie „"+catOf(item)+"“.");
@@ -353,7 +419,7 @@ function bind(){
       if(qty>s[item])return err("Nur "+s[item]+" auf Lager.");
       
     }
-    const m={type,item,qty,unit:base,who,ts:Date.now()};if(type==="in")m.cat=cat;if(f>1)m.kisten=n;if(type!=="in")m.bus=$("#bus").value.trim();if(type==="ret"){const kd=$("#rkind").value;if(KINDS[kd])m.kind=kd;else if($("#exp").checked)m.exp=true;const nt=$("#note").value.trim();if(nt)m.note=nt}if(type==="ret"&&!catOf(item)&&presetCat(item))m.cat=presetCat(item);
+    const m={type,item,qty,unit:base,who,ts:Date.now()};if(type==="in")m.cat=cat;if(f>1){if(ARTS[item]){m.pk=n;m.pl=ARTS[item].pack}else m.kisten=n}if(type!=="in")m.bus=$("#bus").value.trim();if(type==="ret"){const kd=$("#rkind").value;if(KINDS[kd])m.kind=kd;else if($("#exp").checked)m.exp=true;const nt=$("#note").value.trim();if(nt)m.note=nt}if(type==="ret"&&!catOf(item)&&presetCat(item))m.cat=presetCat(item);
     go.disabled=true;if(type==="in")inWho=who;if(type!=="in"){outBus=$("#bus").value.trim();outWho=who}
     try{await store.add(m);msg=(type==="out"?"✓ Entnahme gebucht: ":type==="ret"?(KINDS[m.kind]?"✓ "+KINDS[m.kind][0]+" gebucht: ":"✓ Rückgabe gebucht: "):"✓ Eingang gebucht: ")+qty+" "+base+" "+item;}
     catch(e){go.disabled=false;return err("Speichern fehlgeschlagen (fehlende Berechtigung?).")}
@@ -368,4 +434,6 @@ function bind(){
     else{mins[k.replace(/\//g,"_")]=n;render()}});
 }
 init();
-</script></body></html>
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body></html>
