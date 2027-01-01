@@ -143,7 +143,7 @@ function stock(){
 }
 function render(){
   $("#nav").innerHTML=TABS.filter(t=>logOK||(t[0]!=="log"&&t[0]!=="stat"&&t[0]!=="art")).map(([k,l])=>`<button class="${k===tab?"on":""}" data-t="${k}">${l}</button>`).join("");
-  document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>{artBack=false;inPick=null;if(tab!==b.dataset.t){artD={};inOK=false;inWho="";outBus="";outWho=""}tab=b.dataset.t;msg="";render()});
+  document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>{artBack=false;inPick=null;if(tab!==b.dataset.t){artD={};outBus="";outWho=""}tab=b.dataset.t;msg="";render()});
   const f=document.activeElement;if(f&&(f.tagName==="INPUT"||f.tagName==="SELECT")&&$("#view").contains(f))return;
   $("#view").innerHTML=({stock:()=>vStock()+(Object.keys(stock()).length?'<button class="btn" id="korr" style="background:var(--mu)">Bestandskorrektur</button>':''),out:()=>vForm("out"),ret:()=>vForm("ret"),in:()=>vForm("in"),log:vLog,stat:vStat,art:vArt})[tab]();
   bind();
@@ -160,7 +160,7 @@ function vForm(type){
   if(!isOut&&!inOK)return'<div class="card"><b>Wareneingang</b><label>Passwort</label><input id="pw" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn" id="unlock">Entsperren</button><div class="msg" id="msg" style="color:var(--bad)"></div></div>';
   return`<div class="card"><b>${type==="ret"?"Rückgabe erfassen":isOut?"Entnahme erfassen":"Wareneingang erfassen"}</b>
   ${isOut?`<div class="two"><div><label>Kennzeichen *</label><select id="bus"><option value="">– Kennzeichen wählen –</option>${[...KENN].sort().map(k=>`<option ${k===outBus?"selected":""}>${k}</option>`).join("")}</select></div><div><label>Fahrer (Name) *</label><input id="who" placeholder="Name" value="${esc(outWho)}"></div></div>`
-  :`<div class="mu" style="margin-top:6px">🔓 Entsperrt – mehrere Artikel nacheinander möglich</div>`}
+  :`<div class="mu" style="margin-top:6px">🔓 Entsperrt, bis Sie sperren oder die App schließen · <a href="#" data-lock style="color:var(--ac)">🔒 Jetzt sperren</a></div>`}
   ${type==="ret"?`<label>Art der Buchung</label><select id="rkind"><option value="stock" selected>Zurück ins Lager</option><option value="spoil">🗑️ Verfall</option><option value="brk">💥 Bruch/Defekt</option></select><div class="mu" id="khint"></div>`:""}${isOut?"":catSel()}${type==="out"?`<label style="display:flex;align-items:center;gap:10px;color:var(--tx);font-size:15px;margin-top:14px"><input type="checkbox" id="useexp" style="width:22px;height:22px;margin:0;padding:0">Nahe am Verfallsdatum (aus Rückgabe)</label>`:""}<label>Artikel</label>${isOut?`<select id="item"><option value="">– Artikel wählen –</option>${groupedOpts(type==="ret"?[...new Set([...items.map(baseName),...booked().map(baseName),...Object.keys(ARTS)])]:items.filter(i=>s[i]>0&&!i.endsWith(RETSUF)),n=>type==="ret"?n:n+" ("+lagTxt(n,s[n]||0)+" auf Lager)")}</select>`:`<select id="item">${itemOpts("")}</select>`}
   
   <div id="avail" class="mu"></div>
@@ -172,7 +172,7 @@ function vForm(type){
 function vArt(){
   if(!logOK)return lockCard("Artikelverwaltung");
   const op=a=>a.map(x=>`<option>${x}</option>`).join("");
-  let o=`<div class="card"><b>Artikel anlegen</b>
+  let o=`<div class="card"><b>Artikel anlegen</b><div class="mu" style="margin-top:6px">🔓 Entsperrt · <a href="#" data-lock style="color:var(--ac)">🔒 Jetzt sperren</a></div>
   <label for="acat">1. Kategorie *</label><select id="acat"><option value="">– Kategorie wählen –</option>${op(CATS)}</select>
   <div id="arest" style="display:none">
   <label for="aname">2. Artikel * <span class="mu">(antippen oder neuen Namen eintippen)</span></label><div class="chips" id="pchips" style="margin:0 0 8px"></div><input id="aname" maxlength="60" placeholder="Name des Artikels" autocomplete="off">
@@ -411,6 +411,7 @@ function bind(){
   document.querySelectorAll("[data-adel]").forEach(a=>a.onclick=async e=>{e.preventDefault();
     if(a.dataset.armed!=="1"){a.dataset.armed="1";a.textContent="Löschen?";a.style.fontSize="13px";setTimeout(()=>{a.dataset.armed="";a.textContent="✕";a.style.fontSize="22px"},4000);return}
     try{await store.artDel(a.dataset.adel)}catch(x){a.textContent="Fehler"}});
+  document.querySelectorAll("[data-lock]").forEach(a=>a.onclick=e=>{e.preventDefault();inOK=logOK=false;inWho="";artD={};artBack=false;inPick=null;msg="";tab="stock";render()});
   const sr=$("#statreset");
   if(sr)sr.onclick=()=>{
     const o=document.createElement("div");
