@@ -87,7 +87,9 @@ async function init(){
     render();
   }
 }
-const CATS=["Getränke Alkoholfrei","Getränke Alkohol","Schnaps","Schnapsflaschen","Heißgetränke","Essen","Sonstiges"];
+const CATS=["Getränke Alkoholfrei","Getränke Alkohol","Schnaps","Nahrungsmittel","Reinigungsmittel","Einweggeschirr","Sonstiges"];
+// frühere Kategorien: vorhandene Artikel und Buchungen werden der passenden neuen Kategorie zugeordnet
+const mapC=(c,n)=>c==="Essen"?"Nahrungsmittel":c==="Schnapsflaschen"?"Schnaps":c==="Heißgetränke"?(/glühwein/i.test(n||"")?"Getränke Alkohol":"Nahrungsmittel"):c||"";
 const PACKS=["Päckchen","Flasche","Kasten","Karton","Rolle","Paket"],UNITS=["Stück","Flasche","Päckchen","Rolle","Paket","Karton","Kasten"];
 const PL={"Päckchen":"Päckchen","Flasche":"Flaschen","Kasten":"Kästen","Karton":"Kartons","Rolle":"Rollen","Paket":"Pakete","Stück":"Stück","Dose":"Dosen","Packung":"Packungen","Schachtel":"Schachteln","Tüte":"Tüten","Kiste":"Kisten","Palette":"Paletten","Glas":"Gläser","Fass":"Fässer","Sack":"Säcke","Tube":"Tuben","Tafel":"Tafeln","Stange":"Stangen","Portion":"Portionen","Kanne":"Kannen"};
 const pl=u=>Object.prototype.hasOwnProperty.call(PL,u)?PL[u]:u;
@@ -97,15 +99,15 @@ function canonU(s){s=cleanU(s);const l=s.toLowerCase();for(const k in PL)if(k.to
 let artD={},artBack=false,inPick=null;
 let ARTS={};
 const artId=n=>n.replace(/[\/.#$\[\]]/g,"_");
-function artFix(x){x.pack=cleanU(x.pack);x.unitS=cleanU(x.unitS);x.unit=pl(x.unitS);x.per=+x.per||1;x.size=cleanU(x.size);return x}
+function artFix(x){x.pack=cleanU(x.pack);x.unitS=cleanU(x.unitS);x.unit=pl(x.unitS);x.per=+x.per||1;x.size=cleanU(x.size);x.cat=mapC(x.cat,x.name);return x}
 const PRODS={"Getränke Alkoholfrei":["Wasser medium","Wasser still","Wasser spritzig","Apfelschorle","Zitronenlimonade","Coca-Cola","Orangensaft","Tonic","Eiscafé"],
-"Getränke Alkohol":["Köstritzer Schwarzbier","Sternquell","Radeberger","Kulmbacher","Radler","Rotkäppchen Rosé","Rotkäppchen halbtrocken","Weißwein","Rotwein","Aperol Spritz"],
-"Schnaps":["Schnaps Obstler","Schnaps Heidelbeere","Schnaps Kräuter"],"Schnapsflaschen":["Gin","Campari","Whisky"],
-"Heißgetränke":["Kaffee","Glühwein","Tee","Heiße Schokolade"],
-"Essen":["Wiener","Bockwurst","Käseknacker","5 Minuten Terrine","Speckfett","Leberwurst","Gurke","Sülze","Knacker"],
+"Getränke Alkohol":["Köstritzer Schwarzbier","Sternquell","Radeberger","Kulmbacher","Radler","Rotkäppchen Rosé","Rotkäppchen halbtrocken","Weißwein","Rotwein","Aperol Spritz","Glühwein"],
+"Schnaps":["Schnaps Obstler","Schnaps Heidelbeere","Schnaps Kräuter","Gin","Campari","Whisky"],
+"Nahrungsmittel":["Wiener","Bockwurst","Käseknacker","5 Minuten Terrine","Speckfett","Leberwurst","Gurke","Sülze","Knacker","Kaffee","Tee","Heiße Schokolade"],
+"Einweggeschirr":["Besteck","Löffel","Pappteller","Servietten","Kaffeestäbchen"],
 "Sonstiges":["Sprühsahne","Zucker","Milch","Kaffeestäbchen","Senf","Servietten","Besteck","Kaffeesahne","Löffel","Pappteller"]};
-const FKK=["Flasche","Kasten","Karton"],ONLY_KARTON="Schnaps";
-const packsFor=c=>c===ONLY_KARTON?["Karton"]:["Getränke Alkohol","Getränke Alkoholfrei","Schnapsflaschen"].includes(c)?FKK:[...FKK,"Päckchen","Paket","Rolle","Stück"];
+const FKK=["Flasche","Kasten","Karton"],ONLY_KARTON=["Schnaps Obstler","Schnaps Heidelbeere","Schnaps Kräuter"];
+const packsFor=(c,k)=>k?["Karton"]:["Getränke Alkohol","Getränke Alkoholfrei","Schnaps"].includes(c)?FKK:[...FKK,"Päckchen","Paket","Rolle","Stück"];
 const normN=s=>s.toLowerCase().replace(/[^a-z0-9äöüßé]/g,"");
 const booked=()=>[...new Set(moves.map(m=>m.item))];
 function canonN(s){s=s.replace(/\s+/g," ").trim();const k=normN(s);if(!k)return s;return[...Object.keys(ARTS),...booked()].find(x=>normN(x)===k)||s}
@@ -115,12 +117,12 @@ const KINDS={own:["Eigenbedarf","🍽️"],spoil:["Verfall","🗑️"],brk:["Bru
 const UNIT_ONLY={"Kaffeesahne":"Karton","Zucker":"Karton","Senf":"Karton"};
 function itemVal(){return $("#item").value.trim()}
 function itemOpts(c){if(!c)return'<option value="">– erst Kategorie wählen –</option>';
-  const b=new Set(booked()),l=prodList(c).sort((x,y)=>x.localeCompare(y,"de")),da=l.filter(i=>ARTS[i]||b.has(i)),neu=l.filter(i=>!ARTS[i]&&!b.has(i));
+  const b=new Set(booked()),l=prodList(c).sort((x,y)=>x.localeCompare(y,"de")),da=l.filter(i=>(ARTS[i]||b.has(i))&&(catOf(i)||c)===c),neu=l.filter(i=>!ARTS[i]&&!b.has(i));
   return'<option value="">– Artikel wählen –</option>'+da.map(i=>`<option>${esc(i)}</option>`).join("")+(neu.length?'<optgroup label="Noch nicht angelegt (Verpackung festlegen)">'+neu.map(i=>`<option value="__neu:${esc(i)}">${esc(i)}</option>`).join("")+"</optgroup>":"")+'<option value="__neu:">+ Neuer Artikel …</option>'}
 function catSel(){return`<label>Kategorie</label><select id="cat"><option value="">– Kategorie wählen –</option>${CATS.map(c=>`<option>${c}</option>`).join("")}</select>`}
 function presetCat(i){return ARTS[i]?ARTS[i].cat:(CATS.find(c=>(PRESETS[c]||[]).includes(i))||"")}
 const RETSUF=" (nahe am Verfallsdatum)";function baseName(i){return i.endsWith(RETSUF)?i.slice(0,-RETSUF.length):i}function sk(m){return m.type==="ret"&&m.exp?m.item+RETSUF:m.item}
-function catOf(i){const a=ARTS[baseName(i)];if(a&&a.cat)return a.cat;const m=moves.find(x=>x.item===baseName(i)&&x.cat);return m?m.cat:""}
+function catOf(i){const a=ARTS[baseName(i)];if(a&&a.cat)return a.cat;const m=moves.find(x=>x.item===baseName(i)&&x.cat);return m?mapC(m.cat,m.item):""}
 function expFlag(k){return k.endsWith(RETSUF)}
 function unitOf(item){const a=ARTS[baseName(item)];if(a)return a.unit;const m=moves.find(x=>x.item===baseName(item)&&x.unit);return m?m.unit:"Flaschen"}
 function fmtQty(k,n){
@@ -366,7 +368,7 @@ function bind(){
     const AF=["acat","aname","apack","asize","aunit","aper"],V=i=>$("#"+i).value;
     AF.forEach(i=>{if(artD[i])$("#"+i).value=artD[i]});
     // b = Einheit, in der schon gebucht wurde; der Bestand bleibt dann in dieser Einheit
-    const model=()=>{const cat=V("acat"),k=cat===ONLY_KARTON,name=canonN(V("aname")),p=k?"Karton":canonU(V("apack")),u=k?"Karton":canonU(V("aunit"))||p;
+    const model=()=>{const cat=V("acat"),name=canonN(V("aname")),k=ONLY_KARTON.some(x=>normN(x)===normN(name)),p=k?"Karton":canonU(V("apack")),u=k?"Karton":canonU(V("aunit"))||p;
       const ex=name&&moves.find(x=>x.item===name&&x.unit),b=ex?canonU(ex.unit):"";
       const bad=!!(p&&b&&u!==b&&u!==p),unitS=b&&u!==b?b:u,need=!!(p&&p!==unitS);
       return{cat,k,name,p,u,b,bad,unitS,need,out:need&&u===p?"pack":""}};
@@ -374,7 +376,7 @@ function bind(){
     const upd=()=>{AF.forEach(i=>artD[i]=V(i));const m=model();
       $("#arest").style.display=m.cat?"block":"none";
       ch("#pchips",m.cat?prodList(m.cat):[],m.name);
-      const ks=packsFor(m.cat),own=m.k?[]:Object.values(ARTS).filter(a=>a.cat===m.cat);
+      const ks=packsFor(m.cat,m.k),own=m.k?[]:Object.values(ARTS).filter(a=>a.cat===m.cat);
       ch("#kchips",[...new Set([...ks,...own.map(a=>a.pack)])],m.p);
       ch("#uchips",[...new Set([...(m.p?[m.p]:[]),...ks,...(m.b?[m.b]:[]),...own.map(a=>a.unitS)])],m.p?m.u:"");
       $("#apack").style.display=m.k?"none":"";$("#uwrap").style.display=m.k?"none":"block";
