@@ -87,9 +87,9 @@ async function init(){
     render();
   }
 }
-const CATS=["Getränke Alkoholfrei","Getränke Alkohol","Schnaps","Nahrungsmittel","Reinigungsmittel","Einweggeschirr","Sonstiges"];
+const CATS=["Getränke Alkoholfrei","Getränke Alkohol","Schnaps","Schnapsflaschen","Nahrungsmittel","Reinigungsmittel","Einweggeschirr","Sonstiges"];
 // frühere Kategorien: vorhandene Artikel und Buchungen werden der passenden neuen Kategorie zugeordnet
-const mapC=(c,n)=>c==="Essen"?"Nahrungsmittel":c==="Schnapsflaschen"?"Schnaps":c==="Heißgetränke"?(/glühwein/i.test(n||"")?"Getränke Alkohol":"Nahrungsmittel"):c||"";
+const mapC=(c,n)=>c==="Essen"?"Nahrungsmittel":c==="Schnaps"&&/^(gin|whisky|campari)$/i.test((n||"").trim())?"Schnapsflaschen":c==="Heißgetränke"?(/glühwein/i.test(n||"")?"Getränke Alkohol":"Nahrungsmittel"):c||"";
 const PACKS=["Päckchen","Flasche","Kasten","Karton","Rolle","Paket"],UNITS=["Stück","Flasche","Päckchen","Rolle","Paket","Karton","Kasten"];
 const PL={"Päckchen":"Päckchen","Flasche":"Flaschen","Kasten":"Kästen","Karton":"Kartons","Rolle":"Rollen","Paket":"Pakete","Stück":"Stück","Dose":"Dosen","Packung":"Packungen","Schachtel":"Schachteln","Tüte":"Tüten","Kiste":"Kisten","Palette":"Paletten","Glas":"Gläser","Fass":"Fässer","Sack":"Säcke","Tube":"Tuben","Tafel":"Tafeln","Stange":"Stangen","Portion":"Portionen","Kanne":"Kannen"};
 const pl=u=>Object.prototype.hasOwnProperty.call(PL,u)?PL[u]:u;
@@ -102,12 +102,12 @@ const artId=n=>n.replace(/[\/.#$\[\]]/g,"_");
 function artFix(x){x.pack=cleanU(x.pack);x.unitS=cleanU(x.unitS);x.unit=pl(x.unitS);x.per=+x.per||1;x.size=cleanU(x.size);x.cat=mapC(x.cat,x.name);return x}
 const PRODS={"Getränke Alkoholfrei":["Wasser medium","Wasser still","Wasser spritzig","Apfelschorle","Zitronenlimonade","Coca-Cola","Orangensaft","Tonic","Eiscafé"],
 "Getränke Alkohol":["Köstritzer Schwarzbier","Sternquell","Radeberger","Kulmbacher","Radler","Rotkäppchen Rosé","Rotkäppchen halbtrocken","Weißwein","Rotwein","Aperol Spritz","Glühwein"],
-"Schnaps":["Schnaps Obstler","Schnaps Heidelbeere","Schnaps Kräuter","Gin","Campari","Whisky"],
+"Schnaps":["Schnaps Obstler","Schnaps Heidelbeere","Schnaps Kräuter"],"Schnapsflaschen":["Gin","Whisky","Campari"],
 "Nahrungsmittel":["Wiener","Bockwurst","Käseknacker","5 Minuten Terrine","Speckfett","Leberwurst","Gurke","Sülze","Knacker","Kaffee","Tee","Heiße Schokolade"],
 "Einweggeschirr":["Besteck","Löffel","Pappteller","Servietten","Kaffeestäbchen"],
 "Sonstiges":["Sprühsahne","Zucker","Milch","Kaffeestäbchen","Senf","Servietten","Besteck","Kaffeesahne","Löffel","Pappteller"]};
 const FKK=["Flasche","Kasten","Karton"],ONLY_KARTON=["Schnaps Obstler","Schnaps Heidelbeere","Schnaps Kräuter"];
-const packsFor=(c,k)=>k?["Karton"]:["Getränke Alkohol","Getränke Alkoholfrei","Schnaps"].includes(c)?FKK:[...FKK,"Päckchen","Paket","Rolle","Stück"];
+const packsFor=(c,k)=>k?["Karton"]:["Getränke Alkohol","Getränke Alkoholfrei","Schnaps","Schnapsflaschen"].includes(c)?FKK:[...FKK,"Päckchen","Paket","Rolle","Stück"];
 const normN=s=>s.toLowerCase().replace(/[^a-z0-9äöüßé]/g,"");
 const booked=()=>[...new Set(moves.map(m=>m.item))];
 function canonN(s){s=s.replace(/\s+/g," ").trim();const k=normN(s);if(!k)return s;return[...Object.keys(ARTS),...booked()].find(x=>normN(x)===k)||s}
